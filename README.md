@@ -8,6 +8,8 @@
 
 ## Features
 
+- **GCP Secret Manager Integration**: Pull, push, sync, and list secrets directly from Google Cloud
+- **Multi-Format Export**: Convert `.env` files to Docker Compose, Kubernetes (ConfigMap/Secret), JSON, YAML, and Terraform formats
 - **Multi-File Comparison**: Compare unlimited `.env` files side-by-side in a beautiful matrix table
 - **Comment-Safe Operations**: Preserves all comments, empty lines, and formatting during sync operations
 - **Security-First**: Auto-masks sensitive values containing SECRET, KEY, TOKEN, or PASS
@@ -37,6 +39,9 @@ cd env-compare
 
 # Install dependencies
 npm install
+
+# Build the project
+npm run build
 
 # Link for local development
 npm link
@@ -98,6 +103,23 @@ Compare multiple `.env` files and display differences in a matrix table.
 
 - `-f, --filter <term>` - Filter keys by search term (case-insensitive)
 
+---
+
+### `env-compare export <envFile>`
+
+Export a `.env` file to various formats for Docker, Kubernetes, Terraform, and more.
+
+**Arguments:**
+
+- `<envFile>` - The .env file to export (required)
+
+**Options:**
+
+- `--format <format>` - Output format (Required: `docker-compose`, `k8s-config`, `k8s-secret`, `json`, `yaml`, `terraform`)
+- `-o, --output <file>` - Output file path (if omitted, prints to console)
+- `--name <name>` - Resource name for export (e.g., ConfigMap name)
+- `--namespace <namespace>` - Kubernetes namespace
+
 **Examples:**
 
 ```bash
@@ -112,6 +134,68 @@ env-compare --filter DATABASE .env .env.production
 
 # Custom named files
 env-compare config/.env.dev config/.env.prod
+
+# Export to Docker Compose
+env-compare export .env --format docker-compose
+
+# Export to Kubernetes Secret (auto base64-encoded)
+env-compare export .env --format k8s-secret --name my-app-secret -o secret.yaml
+
+# Export to Terraform variables
+env-compare export .env --format terraform -o terraform.tfvars
+```
+
+---
+
+### `env-compare gcp-pull`
+
+Pull secrets from Google Cloud Secret Manager and convert them to `.env` format.
+
+**Options:**
+
+- `--project-id <id>` - GCP Project ID (required)
+- `--key-file <path>` - Path to service account key file
+- `--filter <prefix>` - Filter secrets by name prefix
+- `-o, --output <file>` - Output file (default: `.env.gcp`)
+
+**Example:**
+
+```bash
+env-compare gcp-pull --project-id my-project -o .env.production
+```
+
+---
+
+### `env-compare gcp-push <envFile>`
+
+Push local `.env` values to GCP Secret Manager. Creates new secrets or adds new versions to existing ones.
+
+**Arguments:**
+
+- `<envFile>` - Local .env file to push
+
+**Options:**
+
+- `--project-id <id>` - GCP Project ID (required)
+- `--key-file <path>` - Path to service account key file
+- `--dry-run` - Show what would change without making changes
+
+**Example:**
+
+```bash
+env-compare gcp-push .env.production --project-id my-project --dry-run
+```
+
+---
+
+### `env-compare gcp-sync <envFile>`
+
+Check for synchronization drift between your local `.env` and GCP Secret Manager.
+
+**Example:**
+
+```bash
+env-compare gcp-sync .env --project-id my-project
 ```
 
 ---
@@ -387,27 +471,27 @@ Values are automatically masked when their key contains:
 
 ## Technical Stack
 
-- **Runtime**: Node.js ≥16 (ESM)
-- **CLI Framework**: [commander](https://www.npmjs.com/package/commander) - Command-line interface
-- **Interactive Prompts**: [inquirer](https://www.npmjs.com/package/inquirer) - Interactive command line prompts
-- **Styling**: [chalk](https://www.npmjs.com/package/chalk) - Terminal string styling
-- **File Watching**: [chokidar](https://www.npmjs.com/package/chokidar) - File system watcher
-- **Schema Validation**: [ajv](https://www.npmjs.com/package/ajv) - JSON Schema validator
-- **YAML Parser**: [js-yaml](https://www.npmjs.com/package/js-yaml) - YAML parser and serializer
+- **Runtime**: Node.js ≥16
+- **Language**: TypeScript (ESM)
+- **GCP SDK**: `@google-cloud/secret-manager`
+- **Validation**: `ajv`
+- **Interactive**: `inquirer`
+- **CLI Core**: `commander`
 
 ## Project Structure
 
 ```
 env-compare/
-├── index.js              # Main CLI entry point
-├── package.json          # NPM package configuration
-├── lib/
-│   ├── parser.js         # Comment-safe .env parser
-│   ├── compare.js        # File comparison and filtering logic
-│   ├── ui.js             # Terminal UI components
-│   ├── validator.js      # Schema validation logic
-│   ├── watcher.js        # File system watcher
-│   └── merger.js         # File merging logic
+├── src/
+│   ├── index.ts          # CLI entry point
+│   ├── lib/
+│   │   ├── cloud/        # GCP & Cloud logic
+│   │   ├── parser.ts     # Comment-safe parser
+│   │   ├── compare.ts    # Comparison engine
+│   │   ├── export.ts     # Format exporters
+│   │   └── ui.ts         # Terminal UI logic
+│   └── types/            # TypeScript interfaces
+├── dist/                 # Compiled JavaScript output
 └── README.md             # Documentation
 ```
 
@@ -496,6 +580,9 @@ cd env-compare
 
 # Install dependencies
 npm install
+
+# Build
+npm run build
 
 # Link for local testing
 npm link

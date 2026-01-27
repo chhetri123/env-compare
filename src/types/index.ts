@@ -119,3 +119,57 @@ export interface TableCell {
   text: string;
   status: 'match' | 'mismatch' | 'missing';
 }
+
+/**
+ * Export format types
+ */
+export type ExportFormat =
+  | 'docker-compose'
+  | 'k8s-config'
+  | 'k8s-secret'
+  | 'json'
+  | 'yaml'
+  | 'terraform';
+
+/**
+ * Export options
+ */
+export interface ExportOptions {
+  format: ExportFormat;
+  outputFile?: string;
+  resourceName?: string;
+  namespace?: string;
+}
+
+/**
+ * GCP Secret metadata
+ */
+export interface GCPSecretMetadata {
+  name: string;
+  createTime: string;
+  latestVersion: string;
+}
+
+/**
+ * GCP configuration options
+ */
+export interface GCPOptions {
+  projectId: string;
+  keyFile?: string;
+  filter?: string;
+}
+
+/**
+ * Sync result for cloud operations
+ */
+export interface SyncResult {
+  added: string[];
+  updated: string[];
+  deleted: string[];
+  conflicts: Array<{
+    key: string;
+    localValue: string;
+    cloudValue: string;
+  }>;
+}
+

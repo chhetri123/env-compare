@@ -32,6 +32,9 @@ import {
 } from "./lib/validator.js";
 import { watchFiles, clearScreen } from "./lib/watcher.js";
 import { analyzeForMerge, writeMergedFile } from "./lib/merger.js";
+import { GCPSecretManager, writeSecretsToFile } from "./lib/cloud/gcp.js";
+import { getExporter } from "./lib/export.js";
+import { extractKeyValues } from "./lib/parser.js";
 
 const program = new Command();
 
@@ -40,7 +43,7 @@ program
   .description(
     "A professional-grade CLI utility to manage, compare, and synchronize multiple .env files"
   )
-  .version("1.0.0");
+  .version("2.1.0");
 
 interface CompareOptions {
   filter?: string;
@@ -57,6 +60,36 @@ interface ValidateOptions {
 
 interface MergeOptions {
   output: string;
+}
+
+interface GCPPullOptions {
+  projectId: string;
+  keyFile?: string;
+  filter?: string;
+  output: string;
+}
+
+interface GCPPushOptions {
+  projectId: string;
+  keyFile?: string;
+  dryRun?: boolean;
+}
+
+interface GCPSyncOptions {
+  projectId: string;
+  keyFile?: string;
+}
+
+interface GCPListOptions {
+  projectId: string;
+  keyFile?: string;
+}
+
+interface ExportCommandOptions {
+  format: string;
+  output?: string;
+  name?: string;
+  namespace?: string;
 }
 
 /**
@@ -563,4 +596,239 @@ program
     }
   });
 
+/**
+ * GCP Pull command: Pull secrets from GCP Secret Manager
+ */
+program
+  .command("gcp-pull")
+  .description("Pull secrets from GCP Secret Manager")
+  .requiredOption("--project-id <id>", "GCP Project ID")
+  .option("--key-file <path>", "Path to service account key file")
+  .option("--filter <prefix>", "Filter secrets by name prefix")
+  .option("-o, --output <file>", "Output file", ".env.gcp")
+  .action(async (options: GCPPullOptions) => {
+    try {
+      displayInfo(`Pulling secrets from GCP project: ${options.projectId}...`);
+
+      const gcpManager = new GCPSecretManager({
+        projectId: options.projectId,
+        keyFile: options.keyFile,
+        filter: options.filter,
+      });
+
+      const secrets = await gcpManager.pull(options.filter);
+      const count = Object.keys(secrets).length;
+
+      if (count === 0) {
+        displayWarning("No secrets found matching the criteria.");
+        return;
+      }
+
+      writeSecretsToFile(secrets, options.output);
+      displaySuccess(`Pulled ${count} secret(s) to ${options.output}`);
+    } catch (error) {
+      const err = error as Error;
+      displayError(err.message);
+      process.exit(1);
+    }
+  });
+
+/**
+ * GCP Push command: Push .env file to GCP Secret Manager
+ */
+program
+  .command("gcp-push")
+  .description("Push .env file to GCP Secret Manager")
+  .argument("<envFile>", ".env file to push")
+  .requiredOption("--project-id <id>", "GCP Project ID")
+  .option("--key-file <path>", "Path to service account key file")
+  .option("--dry-run", "Show what would be changed without making changes")
+  .action(async (envFile: string, options: GCPPushOptions) => {
+    try {
+      if (!fs.existsSync(envFile)) {
+        displayError(`File not found: ${envFile}`);
+        process.exit(1);
+      }
+
+      const parsed = parseEnvFile(envFile);
+      const envData = extractKeyValues(parsed);
+      const count = Object.keys(envData).length;
+
+      displayInfo(
+        `${options.dryRun ? '[DRY RUN] ' : ''}Pushing ${count} secret(s) to GCP project: ${options.projectId}...`
+      );
+
+      const gcpManager = new GCPSecretManager({
+        projectId: options.projectId,
+        keyFile: options.keyFile,
+      });
+
+      const updated = await gcpManager.push(envData, options.dryRun || false);
+
+      if (options.dryRun) {
+        displaySuccess(`[DRY RUN] Would update ${updated.length} secret(s)`);
+      } else {
+        displaySuccess(`Successfully pushed ${updated.length} secret(s) to GCP`);
+      }
+    } catch (error) {
+      const err = error as Error;
+      displayError(err.message);
+      process.exit(1);
+    }
+  });
+
+/**
+ * GCP Sync command: Sync local .env with GCP Secret Manager
+ */
+program
+  .command("gcp-sync")
+  .description("Sync local .env file with GCP Secret Manager")
+  .argument("<envFile>", ".env file to sync")
+  .requiredOption("--project-id <id>", "GCP Project ID")
+  .option("--key-file <path>", "Path to service account key file")
+  .action(async (envFile: string, options: GCPSyncOptions) => {
+    try {
+      if (!fs.existsSync(envFile)) {
+        displayError(`File not found: ${envFile}`);
+        process.exit(1);
+      }
+
+      displayInfo(`Syncing ${envFile} with GCP project: ${options.projectId}...`);
+
+      const gcpManager = new GCPSecretManager({
+        projectId: options.projectId,
+        keyFile: options.keyFile,
+      });
+
+      const result = await gcpManager.sync(envFile);
+
+      console.log("\n" + "=".repeat(60));
+      console.log(chalk.bold.white("📊 SYNC RESULTS"));
+      console.log("=".repeat(60));
+
+      if (result.added.length > 0) {
+        console.log(chalk.green.bold(`\n✅ To be added to GCP (${result.added.length}):`));
+        result.added.forEach((key) => console.log(chalk.green(`  - ${key}`)));
+      }
+
+      if (result.deleted.length > 0) {
+        console.log(chalk.yellow.bold(`\n⚠️  Extra in GCP (${result.deleted.length}):`));
+        result.deleted.forEach((key) => console.log(chalk.yellow(`  - ${key}`)));
+      }
+
+      if (result.conflicts.length > 0) {
+        console.log(chalk.red.bold(`\n❌ Conflicts (${result.conflicts.length}):`));
+        result.conflicts.forEach((conflict) => {
+          console.log(chalk.red(`  - ${conflict.key}:`));
+          console.log(chalk.gray(`    Local:  ${conflict.localValue}`));
+          console.log(chalk.gray(`    GCP:    ${conflict.cloudValue}`));
+        });
+      }
+
+      if (result.added.length === 0 && result.deleted.length === 0 && result.conflicts.length === 0) {
+        displaySuccess("\n✨ Everything is in sync!");
+      }
+
+      console.log("\n" + "=".repeat(60));
+    } catch (error) {
+      const err = error as Error;
+      displayError(err.message);
+      process.exit(1);
+    }
+  });
+
+/**
+ * GCP List command: List secrets in GCP Secret Manager
+ */
+program
+  .command("gcp-list")
+  .description("List all secrets in GCP Secret Manager")
+  .requiredOption("--project-id <id>", "GCP Project ID")
+  .option("--key-file <path>", "Path to service account key file")
+  .action(async (options: GCPListOptions) => {
+    try {
+      displayInfo(`Listing secrets in GCP project: ${options.projectId}...`);
+
+      const gcpManager = new GCPSecretManager({
+        projectId: options.projectId,
+        keyFile: options.keyFile,
+      });
+
+      const secrets = await gcpManager.list();
+
+      if (secrets.length === 0) {
+        displayWarning("No secrets found in the project.");
+        return;
+      }
+
+      console.log("\n" + "=".repeat(60));
+      console.log(chalk.bold.white(`📋 SECRETS (${secrets.length})`));
+      console.log("=".repeat(60));
+
+      secrets.forEach((secret, index) => {
+        console.log(chalk.cyan(`\n${index + 1}. ${chalk.bold(secret.name)}`));
+        console.log(chalk.gray(`   Created: ${secret.createTime}`));
+      });
+
+      console.log("\n" + "=".repeat(60));
+    } catch (error) {
+      const err = error as Error;
+      displayError(err.message);
+      process.exit(1);
+    }
+  });
+
+/**
+ * Export command: Export .env to various formats
+ */
+program
+  .command("export")
+  .description("Export .env file to various formats")
+  .argument("<envFile>", ".env file to export")
+  .requiredOption("--format <format>", "Export format (docker-compose|k8s-config|k8s-secret|json|yaml|terraform)")
+  .option("-o, --output <file>", "Output file")
+  .option("--name <name>", "Resource name for export")
+  .option("--namespace <namespace>", "Kubernetes namespace (for k8s formats)")
+  .action(async (envFile: string, options: ExportCommandOptions) => {
+    try {
+      if (!fs.existsSync(envFile)) {
+        displayError(`File not found: ${envFile}`);
+        process.exit(1);
+      }
+
+      const validFormats = ['docker-compose', 'k8s-config', 'k8s-secret', 'json', 'yaml', 'terraform'];
+      if (!validFormats.includes(options.format)) {
+        displayError(`Invalid format. Valid formats: ${validFormats.join(', ')}`);
+        process.exit(1);
+      }
+
+      displayInfo(`Exporting ${envFile} to ${options.format} format...`);
+
+      const parsed = parseEnvFile(envFile);
+      const envData = extractKeyValues(parsed);
+
+      const exporter = getExporter(options.format);
+      const output = exporter.export(envData, {
+        format: options.format as any,
+        outputFile: options.output,
+        resourceName: options.name,
+        namespace: options.namespace,
+      });
+
+      if (options.output) {
+        fs.writeFileSync(options.output, output, 'utf-8');
+        displaySuccess(`Exported to ${options.output}`);
+      } else {
+        console.log("\n" + "=".repeat(60));
+        console.log(output);
+        console.log("=".repeat(60));
+      }
+    } catch (error) {
+      const err = error as Error;
+      displayError(err.message);
+      process.exit(1);
+    }
+  });
+
 program.parse();
+
