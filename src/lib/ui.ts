@@ -1,11 +1,12 @@
 import chalk from "chalk";
 import { getDisplayValue } from "./compare.js";
+import { ComparisonResult, TableCell } from "../types/index.js";
 
 /**
  * Display comparison results in a multi-column matrix table
- * @param {Object} comparison - Comparison results from compareEnvFiles
+ * @param comparison - Comparison results from compareEnvFiles
  */
-export function displayComparisonTable(comparison) {
+export function displayComparisonTable(comparison: ComparisonResult): void {
   const { files, keys, matrix } = comparison;
 
   if (keys.length === 0) {
@@ -18,7 +19,7 @@ export function displayComparisonTable(comparison) {
   // Build table data
   const headers = ["Key", ...files.map((f) => getFileDisplayName(f))];
   const rows = keys.map((key) => {
-    const row = [key];
+    const row: (string | TableCell)[] = [key];
     const overallStatus = matrix[key]._overall;
 
     for (const file of files) {
@@ -46,10 +47,10 @@ export function displayComparisonTable(comparison) {
 
 /**
  * Render a custom table with proper formatting
- * @param {Array} headers - Table headers
- * @param {Array} rows - Table rows
+ * @param headers - Table headers
+ * @param rows - Table rows
  */
-function renderTable(headers, rows) {
+function renderTable(headers: string[], rows: (string | TableCell)[][]): void {
   const termWidth = process.stdout.columns || 120;
   const numCols = headers.length;
 
@@ -59,7 +60,7 @@ function renderTable(headers, rows) {
   const borders = (numCols + 1) * 3; // │ chars and spaces
   const availableWidth = termWidth - borders;
 
-  let keyWidth, valueWidth;
+  let keyWidth: number, valueWidth: number;
 
   if (availableWidth < minKeyWidth + (numCols - 1) * minValueWidth) {
     // Compact mode
@@ -77,10 +78,11 @@ function renderTable(headers, rows) {
   const colWidths = [keyWidth, ...Array(numCols - 1).fill(valueWidth)];
 
   // Helper to strip ANSI codes for length calculation
-  const stripAnsi = (str) => str.replace(/\u001b\[[0-9;]*m/g, "");
+  const stripAnsi = (str: string): string =>
+    str.replace(/\u001b\[[0-9;]*m/g, "");
 
   // Helper to pad text to width
-  const padText = (text, width) => {
+  const padText = (text: string, width: number): string => {
     const plainLen = stripAnsi(text).length;
     if (plainLen >= width) {
       return text.substring(0, width - 1) + "…";
@@ -111,19 +113,20 @@ function renderTable(headers, rows) {
   // Draw rows
   rows.forEach((row, rowIdx) => {
     const cells = row.map((cell, colIdx) => {
-      let styled;
+      let styled: string;
 
       if (colIdx === 0) {
         // Key column
-        styled = chalk.bold.cyan(cell);
+        styled = chalk.bold.cyan(cell as string);
       } else {
         // Value columns
-        if (cell.status === "missing") {
-          styled = chalk.red.bold(cell.text);
-        } else if (cell.status === "match") {
-          styled = chalk.green(cell.text);
+        const cellData = cell as TableCell;
+        if (cellData.status === "missing") {
+          styled = chalk.red.bold(cellData.text);
+        } else if (cellData.status === "match") {
+          styled = chalk.green(cellData.text);
         } else {
-          styled = chalk.yellow(cell.text);
+          styled = chalk.yellow(cellData.text);
         }
       }
 
@@ -152,19 +155,19 @@ function renderTable(headers, rows) {
 
 /**
  * Get a shorter display name for file paths
- * @param {string} filePath - Full file path
- * @returns {string} Display name
+ * @param filePath - Full file path
+ * @returns Display name
  */
-function getFileDisplayName(filePath) {
+function getFileDisplayName(filePath: string): string {
   const parts = filePath.split("/");
   return parts[parts.length - 1];
 }
 
 /**
  * Print summary statistics
- * @param {Object} comparison - Comparison results
+ * @param comparison - Comparison results
  */
-function printSummary(comparison) {
+function printSummary(comparison: ComparisonResult): void {
   const { keys, matrix, files } = comparison;
 
   let matchCount = 0;
@@ -204,41 +207,41 @@ function printSummary(comparison) {
 
 /**
  * Display error message
- * @param {string} message - Error message
+ * @param message - Error message
  */
-export function displayError(message) {
+export function displayError(message: string): void {
   console.error(chalk.red.bold("❌ Error: ") + chalk.red(message));
 }
 
 /**
  * Display success message
- * @param {string} message - Success message
+ * @param message - Success message
  */
-export function displaySuccess(message) {
+export function displaySuccess(message: string): void {
   console.log(chalk.green.bold("✅ ") + chalk.green(message));
 }
 
 /**
  * Display info message
- * @param {string} message - Info message
+ * @param message - Info message
  */
-export function displayInfo(message) {
+export function displayInfo(message: string): void {
   console.log(chalk.blue.bold("ℹ️  ") + chalk.blue(message));
 }
 
 /**
  * Display warning message
- * @param {string} message - Warning message
+ * @param message - Warning message
  */
-export function displayWarning(message) {
+export function displayWarning(message: string): void {
   console.log(chalk.yellow.bold("⚠️  ") + chalk.yellow(message));
 }
 
 /**
  * Display file list
- * @param {Array} files - Array of file paths
+ * @param files - Array of file paths
  */
-export function displayFileList(files) {
+export function displayFileList(files: string[]): void {
   console.log(chalk.bold.white("\n📁 Discovered .env files:"));
   console.log(chalk.gray("─".repeat(60)));
   files.forEach((file, index) => {

@@ -1,13 +1,16 @@
-import chokidar from "chokidar";
+import chokidar, { FSWatcher } from "chokidar";
 import chalk from "chalk";
 
 /**
  * Watch files and trigger callback on changes
- * @param {Array} filePaths - Files to watch
- * @param {Function} onChange - Callback when file changes
- * @returns {Object} Watcher instance
+ * @param filePaths - Files to watch
+ * @param onChange - Callback when file changes
+ * @returns Watcher instance
  */
-export function watchFiles(filePaths, onChange) {
+export function watchFiles(
+  filePaths: string[],
+  onChange: (path: string) => void
+): FSWatcher {
   const watcher = chokidar.watch(filePaths, {
     persistent: true,
     ignoreInitial: true,
@@ -17,12 +20,12 @@ export function watchFiles(filePaths, onChange) {
     },
   });
 
-  watcher.on("change", (path) => {
-    console.log(chalk.blue(`\n📝 File changed: ${path}`));
+  watcher.on("change", (path: string) => {
+    console.log(chalk.blue(`\nFile changed: ${path}`));
     onChange(path);
   });
 
-  watcher.on("error", (error) => {
+  watcher.on("error", (error: Error) => {
     console.error(chalk.red(`Watcher error: ${error.message}`));
   });
 
@@ -32,7 +35,7 @@ export function watchFiles(filePaths, onChange) {
 /**
  * Clear console screen
  */
-export function clearScreen() {
+export function clearScreen(): void {
   console.clear();
   console.log(chalk.cyan("━".repeat(60)));
   console.log(chalk.bold.white("  🔄 WATCH MODE - Monitoring for changes..."));

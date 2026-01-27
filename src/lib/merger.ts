@@ -1,14 +1,20 @@
 import fs from "fs";
 import { parseEnvFile, extractKeyValues } from "./parser.js";
+import {
+  FilesData,
+  MergeResult,
+  KeyValuePair,
+  Conflict,
+} from "../types/index.js";
 
 /**
  * Merge multiple env files
- * @param {Array} filePaths - Files to merge
- * @returns {Object} Merged data with conflicts
+ * @param filePaths - Files to merge
+ * @returns Merged data with conflicts
  */
-export function analyzeForMerge(filePaths) {
-  const allKeys = new Set();
-  const fileDataMap = {};
+export function analyzeForMerge(filePaths: string[]): MergeResult {
+  const allKeys = new Set<string>();
+  const fileDataMap: FilesData = {};
 
   // Parse all files
   filePaths.forEach((filePath) => {
@@ -19,8 +25,8 @@ export function analyzeForMerge(filePaths) {
   });
 
   // Find conflicts and unique values
-  const conflicts = [];
-  const agreed = [];
+  const conflicts: Conflict[] = [];
+  const agreed: KeyValuePair[] = [];
 
   Array.from(allKeys).forEach((key) => {
     const values = filePaths
@@ -47,10 +53,13 @@ export function analyzeForMerge(filePaths) {
 
 /**
  * Write merged content to file
- * @param {string} outputPath - Output file path
- * @param {Array} keyValuePairs - Array of {key, value} objects
+ * @param outputPath - Output file path
+ * @param keyValuePairs - Array of {key, value} objects
  */
-export function writeMergedFile(outputPath, keyValuePairs) {
+export function writeMergedFile(
+  outputPath: string,
+  keyValuePairs: KeyValuePair[]
+): void {
   const lines = [
     "# Merged .env file",
     `# Generated: ${new Date().toISOString()}`,

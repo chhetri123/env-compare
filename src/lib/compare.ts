@@ -1,14 +1,21 @@
 import { parseEnvFile, extractKeyValues } from "./parser.js";
+import {
+  ComparisonResult,
+  FilesData,
+  ComparisonMatrix,
+  MatrixEntry,
+  KeyStatus,
+} from "../types/index.js";
 
 /**
  * Compare multiple .env files and identify differences
- * @param {Array} filePaths - Array of .env file paths to compare
- * @returns {Object} Comparison results with keys, files, and values
+ * @param filePaths - Array of .env file paths to compare
+ * @returns Comparison results with keys, files, and values
  */
-export function compareEnvFiles(filePaths) {
+export function compareEnvFiles(filePaths: string[]): ComparisonResult {
   // Parse all files
-  const filesData = {};
-  const allKeys = new Set();
+  const filesData: FilesData = {};
+  const allKeys = new Set<string>();
 
   for (const filePath of filePaths) {
     const parsed = parseEnvFile(filePath);
@@ -24,46 +31,49 @@ export function compareEnvFiles(filePaths) {
   }
 
   // Build comparison matrix
-  const comparison = {
-    files: filePaths,
-    keys: Array.from(allKeys).sort(),
-    matrix: {},
-    filesData: filesData,
-  };
+  const matrix: ComparisonMatrix = {};
+  const keys = Array.from(allKeys).sort();
 
   // For each key, check its status in each file
-  for (const key of comparison.keys) {
-    comparison.matrix[key] = {};
+  for (const key of keys) {
+    const matrixEntry: MatrixEntry = {} as MatrixEntry;
 
     for (const filePath of filePaths) {
       const keyValues = filesData[filePath].keyValues;
 
       if (!(key in keyValues)) {
-        comparison.matrix[key][filePath] = {
+        matrixEntry[filePath] = {
           status: "missing",
           value: null,
         };
       } else {
-        comparison.matrix[key][filePath] = {
+        matrixEntry[filePath] = {
           status: "present",
           value: keyValues[key],
         };
       }
     }
+
+    matrix[key] = matrixEntry;
   }
 
   // Determine overall status for each key
-  for (const key of comparison.keys) {
-    const values = Object.values(comparison.matrix[key])
+  for (const key of keys) {
+    const matrixEntries = Object.entries(matrix[key]).filter(
+      ([k]) => k !== "_overall"
+    );
+
+    const values = matrixEntries
+      .map(([, item]) => item as KeyStatus)
       .filter((item) => item.status === "present")
       .map((item) => item.value);
 
     const uniqueValues = new Set(values);
-    const hasMissing = Object.values(comparison.matrix[key]).some(
-      (item) => item.status === "missing"
-    );
+    const hasMissing = matrixEntries
+      .map(([, item]) => item as KeyStatus)
+      .some((item) => item.status === "missing");
 
-    let overallStatus;
+    let overallStatus: "match" | "mismatch" | "missing";
     if (hasMissing) {
       overallStatus = "missing";
     } else if (uniqueValues.size > 1) {
@@ -73,22 +83,31 @@ export function compareEnvFiles(filePaths) {
     }
 
     // Add overall status to each key
-    comparison.matrix[key]._overall = overallStatus;
+    matrix[key]._overall = overallStatus;
   }
 
-  return comparison;
+  return {
+    files: filePaths,
+    keys,
+    matrix,
+    filesData,
+  };
 }
 
 /**
  * Find missing keys in target files compared to master
- * @param {Object} filesData - Files data from comparison
- * @param {string} masterFile - Master file path
- * @param {Array} targetFiles - Target file paths
- * @returns {Object} Object mapping target files to their missing keys
+ * @param filesData - Files data from comparison
+ * @param masterFile - Master file path
+ * @param targetFiles - Target file paths
+ * @returns Object mapping target files to their missing keys
  */
-export function findMissingKeys(filesData, masterFile, targetFiles) {
+export function findMissingKeys(
+  filesData: FilesData,
+  masterFile: string,
+  targetFiles: string[]
+): Record<string, string[]> {
   const masterKeys = Object.keys(filesData[masterFile].keyValues);
-  const missing = {};
+  const missing: Record<string, string[]> = {};
 
   for (const targetFile of targetFiles) {
     const targetKeys = Object.keys(filesData[targetFile].keyValues);
@@ -100,10 +119,10 @@ export function findMissingKeys(filesData, masterFile, targetFiles) {
 
 /**
  * Check if a key should be masked for security
- * @param {string} key - The environment variable key
- * @returns {boolean} True if key should be masked
+ * @param key - The environment variable key
+ * @returns True if key should be masked
  */
-export function shouldMaskKey(key) {
+export function shouldMaskKey(key: string): boolean {
   const sensitivePatterns = [
     "SECRET",
     "KEY",
@@ -120,10 +139,10 @@ export function shouldMaskKey(key) {
 
 /**
  * Mask a sensitive value
- * @param {string} value - The value to mask
- * @returns {string} Masked value
+ * @param value - The value to mask
+ * @returns Masked value
  */
-export function maskValue(value) {
+export function maskValue(value: string): string {
   if (!value || value.length === 0) {
     return "";
   }
@@ -142,11 +161,11 @@ export function maskValue(value) {
 
 /**
  * Get display value (masked if sensitive)
- * @param {string} key - The environment variable key
- * @param {string} value - The value
- * @returns {string} Display value
+ * @param key - The environment variable key
+ * @param value - The value
+ * @returns Display value
  */
-export function getDisplayValue(key, value) {
+export function getDisplayValue(key: string, value: string | null): string {
   if (value === null || value === undefined) {
     return "";
   }
@@ -160,10 +179,12 @@ export function getDisplayValue(key, value) {
 
 /**
  * Filter comparison to show only differences
- * @param {Object} comparison - Full comparison object
- * @returns {Object} Filtered comparison with only mismatched/missing keys
+ * @param comparison - Full comparison object
+ * @returns Filtered comparison with only mismatched/missing keys
  */
-export function filterDifferences(comparison) {
+export function filterDifferences(
+  comparison: ComparisonResult
+): ComparisonResult {
   const { keys, matrix, files, filesData } = comparison;
 
   const diffKeys = keys.filter((key) => {
@@ -171,7 +192,7 @@ export function filterDifferences(comparison) {
     return status === "mismatch" || status === "missing";
   });
 
-  const filteredMatrix = {};
+  const filteredMatrix: ComparisonMatrix = {};
   diffKeys.forEach((key) => {
     filteredMatrix[key] = matrix[key];
   });
@@ -186,11 +207,14 @@ export function filterDifferences(comparison) {
 
 /**
  * Filter comparison by key name pattern
- * @param {Object} comparison - Full comparison object
- * @param {string} searchTerm - Search term (case-insensitive)
- * @returns {Object} Filtered comparison
+ * @param comparison - Full comparison object
+ * @param searchTerm - Search term (case-insensitive)
+ * @returns Filtered comparison
  */
-export function filterBySearch(comparison, searchTerm) {
+export function filterBySearch(
+  comparison: ComparisonResult,
+  searchTerm: string
+): ComparisonResult {
   const { keys, matrix, files, filesData } = comparison;
   const searchLower = searchTerm.toLowerCase();
 
@@ -198,7 +222,7 @@ export function filterBySearch(comparison, searchTerm) {
     key.toLowerCase().includes(searchLower)
   );
 
-  const filteredMatrix = {};
+  const filteredMatrix: ComparisonMatrix = {};
   matchingKeys.forEach((key) => {
     filteredMatrix[key] = matrix[key];
   });

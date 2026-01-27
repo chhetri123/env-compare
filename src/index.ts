@@ -42,15 +42,32 @@ program
   )
   .version("1.0.0");
 
+interface CompareOptions {
+  filter?: string;
+}
+
+interface InitOptions {
+  input: string;
+  output: string;
+}
+
+interface ValidateOptions {
+  schema: string;
+}
+
+interface MergeOptions {
+  output: string;
+}
+
 /**
  * Default command: Compare .env files
  */
 program
   .argument("[files...]", ".env files to compare")
   .option("-f, --filter <term>", "Filter keys by search term")
-  .action(async (files, options) => {
+  .action(async (files: string[], options: CompareOptions) => {
     try {
-      let envFiles;
+      let envFiles: string[];
 
       if (files && files.length > 0) {
         // Use provided files
@@ -100,7 +117,8 @@ program
 
       displayComparisonTable(comparison);
     } catch (error) {
-      displayError(error.message);
+      const err = error as Error;
+      displayError(err.message);
       process.exit(1);
     }
   });
@@ -112,9 +130,9 @@ program
   .command("sync")
   .description("Interactively synchronize .env files by choosing a master file")
   .argument("[files...]", ".env files to sync")
-  .action(async (files) => {
+  .action(async (files: string[]) => {
     try {
-      let envFiles;
+      let envFiles: string[];
 
       if (files && files.length > 0) {
         envFiles = files;
@@ -140,7 +158,7 @@ program
       displayFileList(envFiles);
 
       // Step 1: Choose master file
-      const { masterFile } = await inquirer.prompt([
+      const { masterFile } = await inquirer.prompt<{ masterFile: string }>([
         {
           type: "list",
           name: "masterFile",
@@ -178,7 +196,7 @@ program
         for (const key of missing) {
           const masterValue = comparison.filesData[masterFile].keyValues[key];
 
-          const { shouldAdd } = await inquirer.prompt([
+          const { shouldAdd } = await inquirer.prompt<{ shouldAdd: boolean }>([
             {
               type: "confirm",
               name: "shouldAdd",
@@ -200,7 +218,8 @@ program
       console.log("\n" + "=".repeat(50));
       displaySuccess(`Sync complete! Added ${totalAdded} key(s) in total.`);
     } catch (error) {
-      displayError(error.message);
+      const err = error as Error;
+      displayError(err.message);
       process.exit(1);
     }
   });
@@ -213,7 +232,7 @@ program
   .description("Generate a sanitized .env.example from .env")
   .option("-i, --input <file>", "Input .env file", ".env")
   .option("-o, --output <file>", "Output .env.example file", ".env.example")
-  .action(async (options) => {
+  .action(async (options: InitOptions) => {
     try {
       const inputFile = options.input;
       const outputFile = options.output;
@@ -235,7 +254,8 @@ program
         `All values have been stripped. Comments and structure preserved.`
       );
     } catch (error) {
-      displayError(error.message);
+      const err = error as Error;
+      displayError(err.message);
       process.exit(1);
     }
   });
@@ -247,9 +267,9 @@ program
   .command("diff")
   .description("Show only differences between .env files (hide matching keys)")
   .argument("[files...]", ".env files to compare")
-  .action(async (files) => {
+  .action(async (files: string[]) => {
     try {
-      let envFiles;
+      let envFiles: string[];
 
       if (files && files.length > 0) {
         envFiles = files;
@@ -287,7 +307,8 @@ program
         displayComparisonTable(diffComparison);
       }
     } catch (error) {
-      displayError(error.message);
+      const err = error as Error;
+      displayError(err.message);
       process.exit(1);
     }
   });
@@ -304,7 +325,7 @@ program
     "Schema file (.json, .yaml, or .yml)",
     ".env.schema.json"
   )
-  .action(async (envFile, options) => {
+  .action(async (envFile: string, options: ValidateOptions) => {
     try {
       if (!fs.existsSync(envFile)) {
         displayError(`File not found: ${envFile}`);
@@ -375,7 +396,8 @@ program
         process.exit(1);
       }
     } catch (error) {
-      displayError(error.message);
+      const err = error as Error;
+      displayError(err.message);
       process.exit(1);
     }
   });
@@ -387,9 +409,9 @@ program
   .command("watch")
   .description("Watch .env files and show live comparison on changes")
   .argument("[files...]", ".env files to watch")
-  .action(async (files) => {
+  .action(async (files: string[]) => {
     try {
-      let envFiles;
+      let envFiles: string[];
 
       if (files && files.length > 0) {
         envFiles = files;
@@ -435,7 +457,8 @@ program
         process.exit(0);
       });
     } catch (error) {
-      displayError(error.message);
+      const err = error as Error;
+      displayError(err.message);
       process.exit(1);
     }
   });
@@ -448,7 +471,7 @@ program
   .description("Merge multiple .env files with interactive conflict resolution")
   .argument("<files...>", ".env files to merge (at least 2)")
   .option("-o, --output <file>", "Output file", ".env.merged")
-  .action(async (files, options) => {
+  .action(async (files: string[], options: MergeOptions) => {
     try {
       if (files.length < 2) {
         displayError("Merge requires at least 2 files.");
@@ -472,7 +495,7 @@ program
       if (conflicts.length > 0) {
         displayWarning(`Found ${conflicts.length} conflict(s) to resolve`);
 
-        const resolved = [];
+        const resolved: { key: string; value: string }[] = [];
 
         for (const conflict of conflicts) {
           console.log(
@@ -491,7 +514,9 @@ program
             value: "__custom__",
           });
 
-          const { selectedValue } = await inquirer.prompt([
+          const { selectedValue } = await inquirer.prompt<{
+            selectedValue: string;
+          }>([
             {
               type: "list",
               name: "selectedValue",
@@ -503,7 +528,9 @@ program
           let finalValue = selectedValue;
 
           if (selectedValue === "__custom__") {
-            const { customValue } = await inquirer.prompt([
+            const { customValue } = await inquirer.prompt<{
+              customValue: string;
+            }>([
               {
                 type: "input",
                 name: "customValue",
@@ -530,7 +557,8 @@ program
         );
       }
     } catch (error) {
-      displayError(error.message);
+      const err = error as Error;
+      displayError(err.message);
       process.exit(1);
     }
   });
