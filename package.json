@@ -1,6 +1,6 @@
 {
   "name": "env-compare",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "A professional-grade CLI utility to manage, compare, and synchronize multiple .env files without losing comments or formatting",
   "type": "module",
   "main": "index.js",
